@@ -22,10 +22,23 @@ async function main() {
     let r = await fetch(`${BASE}/exec?token=wrong&action=ping`).then((x) => x.json());
     assert.deepStrictEqual(r, {ok: false, error: 'auth'});
 
+    // setupSheet: one assignments row per (test, group) and one config row per test.
+    const fresh = await fetch(`${BASE}/__sheet`).then((x) => x.json());
+    assert.strictEqual(fresh.assignments.length, 1 + 4 + 7 + 4);
+    assert.deepStrictEqual(fresh.config.slice(1).map((x) => x[0]),
+      ['token', 'emos_groups', 'nmos_groups', 'nmosg_groups', 'open']);
+
     // Round robin while nothing is completed.
     const groups = [];
-    for (let i = 0; i < 5; i++) groups.push((await get({action: 'assign', test: 'emos'})).group);
-    assert.deepStrictEqual(groups.sort(), [0, 1, 2, 3, 4]);
+    for (let i = 0; i < 4; i++) groups.push((await get({action: 'assign', test: 'emos'})).group);
+    assert.deepStrictEqual(groups.sort(), [0, 1, 2, 3]);
+    // Group counts of the v4 design: emos 4, nmos 7, nmosg 4.
+    const ng = [];
+    for (let i = 0; i < 4; i++) ng.push((await get({action: 'assign', test: 'nmosg'})).group);
+    assert.deepStrictEqual(ng.sort(), [0, 1, 2, 3]);
+    const nm = [];
+    for (let i = 0; i < 7; i++) nm.push((await get({action: 'assign', test: 'nmos'})).group);
+    assert.deepStrictEqual(nm.sort(), [0, 1, 2, 3, 4, 5, 6]);
     assert.strictEqual((await get({action: 'assign', test: 'bogus'})).error, 'test');
 
     // Store, deduplicate, validate.
@@ -45,17 +58,28 @@ async function main() {
     await post({rater: {rater_id: 'bob', consent: true, blocks_done: 'emos:2'}});
     const sheet = await fetch(`${BASE}/__sheet`).then((x) => x.json());
     assert.strictEqual(sheet.raters.length, 3);
-    // groups 3 and 4 have 0 completions; each has 1 assignment, so the lower number wins.
+    // Group 3 is the only one with 0 completions, so it wins until someone completes it.
     assert.strictEqual((await get({action: 'assign', test: 'emos'})).group, 3);
-    assert.strictEqual((await get({action: 'assign', test: 'emos'})).group, 4);
-    // alice must not get 0 or 1 again; 3 and 4 now have 2 assignments, 2 has 1 completion.
+    assert.strictEqual((await get({action: 'assign', test: 'emos'})).group, 3);
+    // alice completed 0 and 1 and the call excludes 3, so she must get group 2.
     r = await get({action: 'assign', test: 'emos', rater_id: 'alice', exclude: '3'});
-    assert.ok(![0, 1, 3].includes(r.group), 'alice got ' + r.group);
+    assert.strictEqual(r.group, 2, 'alice got ' + r.group);
+    // nmosg rows and blocks are accepted; completions steer the next nmosg assignment.
+    r = await post({rows: [row('sub_G', 'g001', {test: 'nmosg', group: 1}),
+      row('sub_G', 'g001#r', {test: 'nmosg', group: 1})],
+      rater: {rater_id: 'carol', consent: true, blocks_done: 'emos:3;nmos:1;nmosg:0;bogus:1'}});
+    assert.deepStrictEqual(r, {ok: true, stored: 2, duplicates: 0, rejected: 0});
+    const carol = (await fetch(`${BASE}/__sheet`).then((x) => x.json())).raters.find((x) => x[0] === 'carol');
+    assert.strictEqual(carol[12], 'emos:3;nmos:1;nmosg:0', 'blocks_done filter');
+    // nmosg group 0 now has a completion, so group 1 (assigned once, 0 completions) is next.
+    assert.strictEqual((await get({action: 'assign', test: 'nmosg'})).group, 1);
+    // A group number outside the design is not a test; a fifth nmosg group does not exist.
+    assert.strictEqual((await get({action: 'assign', test: 'nmosg', exclude: '0,1,2'})).group, 3);
     // Rater upsert keeps first_seen and updates the row in place.
     const first = sheet.raters[1][1];
     await post({rater: {rater_id: 'alice', consent: true, finished: true, blocks_done: 'emos:0'}});
     const sheet2 = await fetch(`${BASE}/__sheet`).then((x) => x.json());
-    assert.strictEqual(sheet2.raters.length, 3);
+    assert.strictEqual(sheet2.raters.length, 4);
     assert.strictEqual(sheet2.raters[1][1], first);
     assert.strictEqual(sheet2.raters[1][7], 1);
     assert.strictEqual(sheet2.responses[0].length, 18);
@@ -64,7 +88,7 @@ async function main() {
     r = await fetch(`${BASE}/__selftest`).then((x) => x.json());
     assert.strictEqual(r.ok, true);
     const sheet3 = await fetch(`${BASE}/__sheet`).then((x) => x.json());
-    assert.strictEqual(sheet3.responses.length, 4, 'selfTest left rows behind');
+    assert.strictEqual(sheet3.responses.length, 6, 'selfTest left rows behind');
     console.log('backend tests passed');
   } finally {
     srv.kill();

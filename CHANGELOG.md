@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-08 (version 4, branch `v4-espeak`)
+
+- New test layout for the eSpeak NG paper: E-MOS (4 systems, 20 targets, 80 clips, 4 groups), NMOS
+  (7 systems, 21 targets, 147 clips, 7 groups) and a new NMOS-GLOBE test `nmosg` (naturalness of
+  accented speech, 4 systems, 28 targets, 112 clips, 4 groups). 78 ratings per listener, about 20
+  minutes (was 47 ratings, 10 minutes). All clip ids are new and `STORAGE_KEY` is `mos_test_state_v4`.
+- `config.js`: third test and block, new instructions for `nmosg`, `APPS_SCRIPT_URL` is the
+  placeholder `REPLACE_WITH_V4_EXEC_URL` until a new deployment exists. The page treats a
+  placeholder as "no backend": local group assignment and JSON download.
+- `test.js`: data loading is generic over `CONFIG.TESTS`; consent text says about 20 minutes and
+  mentions accented speech.
+- `apps_script/Code.gs`: `GROUPS = {emos: 4, nmos: 7, nmosg: 4}`, block filter accepts `nmosg`,
+  `config` tab has `nmosg_groups`. The version 3 deployment cannot serve this; a new Sheet and
+  deployment are needed (README, "Backend").
+- `tools/build_site_data.py`: optional `--nmosg_package`, tests and checks built generically.
+- Tests: `test_backend.js` covers the 4/7/4 groups and `nmosg` rows and blocks; `test_e2e.js` runs
+  all three blocks and the offline (placeholder URL) path; `dev_server.js` `DEV_KEEP_URL=1`.
+- `data/` and `audio/` are built from a stand-in build for testing and must be regenerated from the
+  real build (README, "Rebuilding data").
+
 ## 2026-10-08
 
 - Replaced 21 NMOS clips (n004, n008, n010, n012, n013, n016, n030, n034, n050, n055, n058, n069,

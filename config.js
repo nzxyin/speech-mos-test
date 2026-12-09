@@ -1,22 +1,25 @@
 // Site configuration. APPS_SCRIPT_URL is the /exec URL of the deployed web app (README, "Backend").
+// While it is the REPLACE_WITH_V4_EXEC_URL placeholder the page works offline: local group
+// assignment and a JSON download of the answers at the end.
 // The token is not a secret: it ships with the page and only filters stray traffic.
 const CONFIG = {
-  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzp5jMLegOXG3fwkE35UH_x5Kx52gowKkMRLu991mad22gOSdRM_pgTvCQxHqn3W14-DA/exec',
+  APPS_SCRIPT_URL: 'REPLACE_WITH_V4_EXEC_URL',
   TOKEN: '839ACyrkjLPgbOYVXbcVQnQrf8ZUizUp',
   CONTACT: 'xoy@andrew.cmu.edu',
   REPLAY_LIMIT: 3,          // plays allowed per clip (reference and stimulus counted separately)
   BATCH_SIZE: 10,           // ratings per background submission
-  STORAGE_KEY: 'mos_test_state_v2',  // bump when the block layout changes
+  STORAGE_KEY: 'mos_test_state_v4',  // bump when the block layout changes
   // Order of blocks; `checks` indexes data/checks.json. Each block has one check expected high
   // and one expected low. A repeated test (same test twice) gets a different Latin-square group.
   BLOCKS: [
     {test: 'emos', checks: [0, 1]},
     {test: 'nmos', checks: [0, 1]},
+    {test: 'nmosg', checks: [0, 1]},
   ],
   TESTS: {
     emos: {
       name: 'Emotion similarity',
-      groups: 5,
+      groups: 4,
       data: 'data/emos_trials.json',
       question: 'How similar is the emotion of the second clip to the emotion of the reference?',
       instructions: [
@@ -37,6 +40,20 @@ const CONFIG = {
         'Each trial has one clip of English speech.',
         'Rate how <b>natural</b> it sounds, that is, how close it is to a real person speaking.',
         'Consider the voice, the rhythm and the audio as a whole. The content of the sentence does not matter.',
+        'Each clip can be played at most 3 times. The rating buttons unlock after the clip has played once.',
+      ],
+      scale: ['Bad', 'Poor', 'Fair', 'Good', 'Excellent'],
+    },
+    nmosg: {
+      name: 'Naturalness of accented speech',
+      groups: 4,
+      data: 'data/nmosg_trials.json',
+      question: 'How natural does this speech sound?',
+      instructions: [
+        'Each trial has one clip of English speech. The speakers have different accents.',
+        'Rate how <b>natural</b> it sounds, that is, how close it is to a real person speaking.',
+        'An accent is not a defect: a clearly accented voice that sounds like a real person is natural.',
+        'Judge the voice, the rhythm and the audio as a whole. The content of the sentence does not matter.',
         'Each clip can be played at most 3 times. The rating buttons unlock after the clip has played once.',
       ],
       scale: ['Bad', 'Poor', 'Fair', 'Good', 'Excellent'],

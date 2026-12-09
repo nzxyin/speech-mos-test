@@ -3,8 +3,9 @@
 Inputs (none of them contain system names):
   --emos_package  E-MOS package dir: playlist.csv (trial,stimulus,reference), stimuli/, references/
   --nmos_package  NMOS package dir: playlist.csv (trial,stimulus,target), stimuli/
+  --nmosg_package optional NMOS-GLOBE package dir, same layout as --nmos_package (test id "nmosg")
   --design        design export dir written by the private builder:
-                    emos_design.json / nmos_design.json  {"n_groups", "targets": {stim_id: target_id},
+                    <test>_design.json (emos, nmos, nmosg)  {"n_groups", "targets": {stim_id: target_id},
                                                           "groups": [{"group", "orders": [[ids]]}]}
                     checks_manifest.json + checks/*.wav   attention checks and practice trials
   --headphone     dir from make_headphone_audio.py (tone.wav, digits_*.wav, digits.json)
@@ -12,8 +13,11 @@ Inputs (none of them contain system names):
 Private answer-key folders are never read. Every WAV is rewritten with the stdlib `wave`
 module, which keeps only the fmt and data chunks, so LIST/INFO metadata is dropped.
 
-Usage: python -I tools/build_site_data.py --emos_package P --nmos_package P --design D --headphone H
-       [--site .]
+Usage: python -I tools/build_site_data.py --emos_package P --nmos_package P [--nmosg_package P]
+       --design D --headphone H [--site .]
+
+The tests built are those with a package argument; checks_manifest.json must have an entry
+for each of them.
 """
 import argparse
 import csv
@@ -71,6 +75,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--emos_package", required=True)
     ap.add_argument("--nmos_package", required=True)
+    ap.add_argument("--nmosg_package")
     ap.add_argument("--design", required=True)
     ap.add_argument("--headphone", required=True)
     ap.add_argument("--site", default=".")
@@ -81,12 +86,18 @@ def main():
         os.makedirs(os.path.join(a.site, d))
 
     n = {}
-    for test, pkg in (("emos", a.emos_package), ("nmos", a.nmos_package)):
+    pkgs = [("emos", a.emos_package), ("nmos", a.nmos_package)]
+    if a.nmosg_package:
+        pkgs.append(("nmosg", a.nmosg_package))
+    tests = [t for t, _ in pkgs]
+    for test, pkg in pkgs:
         design = json.load(open(os.path.join(a.design, f"{test}_design.json")))
         n[test] = build_test(test, pkg, design, a.site)
 
     man = json.load(open(os.path.join(a.design, "checks_manifest.json")))
-    for test in ("emos", "nmos"):
+    man = {k: v for k, v in man.items() if k in tests}
+    assert set(man) == set(tests), (sorted(man), tests)
+    for test in tests:
         for item in man[test]["checks"] + man[test]["practice"]:
             for k in ("stimulus", "reference"):
                 if item.get(k):
@@ -102,8 +113,7 @@ def main():
     man["headphone"] = {"tone": "audio/checks/tone.wav", "digits": hp}
     with open(os.path.join(a.site, "data/checks.json"), "w") as f:
         json.dump(man, f, indent=1)
-    print(f"emos trials {n['emos']}, nmos trials {n['nmos']}, "
-          f"checks emos {len(man['emos']['checks'])} nmos {len(man['nmos']['checks'])}")
+    print(", ".join(f"{t}: {n[t]} trials, {len(man[t]['checks'])} checks" for t in tests))
 
 
 if __name__ == "__main__":

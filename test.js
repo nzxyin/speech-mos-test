@@ -53,7 +53,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ---------- global state ---------- */
 
 let S = null;          // persisted state
-let DATA = null;       // {emos, nmos, checks}
+let DATA = null;       // {<test>: trials and groups for every test in CONFIG.TESTS, checks}
 const audioCache = new Map();
 
 function save() { store.save(S); }
@@ -86,7 +86,8 @@ const net = {
   backoff: 0,
   timer: null,
   busy: false,
-  configured() { return !!CONFIG.APPS_SCRIPT_URL; },
+  // A placeholder URL (REPLACE_...) counts as not configured: local assignment, JSON download.
+  configured() { return !!CONFIG.APPS_SCRIPT_URL && !/^REPLACE_/.test(CONFIG.APPS_SCRIPT_URL); },
 
   async get(params) {
     const qs = new URLSearchParams(Object.assign({token: CONFIG.TOKEN}, params)).toString();
@@ -195,9 +196,12 @@ async function loadData() {
     if (!r.ok) throw new Error(u + ': ' + r.status);
     return r.json();
   });
-  const [emos, nmos, checks] = await Promise.all([get(CONFIG.TESTS.emos.data),
-    get(CONFIG.TESTS.nmos.data), get('data/checks.json')]);
-  return {emos, nmos, checks};
+  const tests = Object.keys(CONFIG.TESTS);
+  const loaded = await Promise.all([...tests.map((t) => get(CONFIG.TESTS[t].data)),
+    get('data/checks.json')]);
+  const out = {checks: loaded[tests.length]};
+  tests.forEach((t, i) => { out[t] = loaded[i]; });
+  return out;
 }
 
 function trialItem(test, t, trialId) {
@@ -298,13 +302,14 @@ function isTouch() {
 }
 
 function renderConsent() {
-  const mins = 10;
+  const mins = 20;
   app().innerHTML = `
     <h1>Speech listening test</h1>
     ${isTouch() ? '<p class="warn">You seem to be on a phone or tablet. If possible, please use a computer with headphones.</p>' : ''}
     <h2>Information</h2>
     <p><b>Purpose.</b> We are evaluating speech produced by several speech-generation systems and by real speakers.
-      You will rate short audio clips for <b>emotion similarity</b> and for <b>naturalness</b>.</p>
+      You will rate short audio clips for <b>emotion similarity</b>, for <b>naturalness</b> and for the
+      <b>naturalness of accented speech</b>.</p>
     <p><b>Duration.</b> About ${mins} minutes. Please do it in one sitting in a quiet place, with headphones if you have them.
       If you have to stop, you can reload this page on the same device and browser to continue where you left off.</p>
     <p><b>Anonymity.</b> We record your ratings, the alias you choose, a few optional answers about your
