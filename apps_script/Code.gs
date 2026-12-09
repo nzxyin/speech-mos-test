@@ -19,7 +19,7 @@ const RATER_COLS = ['rater_id', 'first_seen', 'source', 'consent', 'headphone_ch
   'hearing_issues', 'helped_build', 'blocks_done', 'last_seen'];
 const ASSIGN_COLS = ['test', 'group', 'assigned_count', 'completed_count'];
 const CONFIG_COLS = ['key', 'value'];
-const GROUPS = {emos: 5, nmos: 7};
+const GROUPS = {emos: 4, nmos: 7, nmosg: 4};
 const MAX_ROWS_PER_POST = 60;
 const ID_RE = /^[A-Za-z0-9_\-#.]{1,64}$/;
 const ALIAS_RE = /^[A-Za-z0-9_\-]{1,64}$/;
@@ -64,10 +64,11 @@ function setupSheet() {
   }
   const cfg = make('config', CONFIG_COLS);
   if (cfg.getLastRow() === 1) {
-    cfg.getRange(2, 1, 4, 2).setValues([
+    cfg.getRange(2, 1, 5, 2).setValues([
       ['token', 'PASTE_TOKEN_FROM_config.js'],
       ['emos_groups', GROUPS.emos],
       ['nmos_groups', GROUPS.nmos],
+      ['nmosg_groups', GROUPS.nmosg],
       ['open', 'true'],
     ]);
   }
@@ -88,7 +89,7 @@ function doGet(e) {
   return json_({ok: false, error: 'unknown action'});
 }
 
-/** Parses "emos:2;nmos:5" into [{test, group}]. */
+/** Parses "emos:2;nmos:5;nmosg:1" into [{test, group}]. */
 function parseBlocks_(s) {
   return String(s || '').split(';').filter(String).map(function (x) {
     const parts = x.split(':');
@@ -226,7 +227,7 @@ function upsertRater_(r) {
   const now = new Date();
   const firstSeen = idx === -1 ? now : sh.getRange(idx + 2, 2).getValue();
   const blocks = String(r.blocks_done || '').split(';')
-    .filter(function (b) { return /^(emos|nmos):[0-9]{1,2}$/.test(b); }).join(';');
+    .filter(function (b) { return /^(emos|nmos|nmosg):[0-9]{1,2}$/.test(b); }).join(';');
   const clip = function (v, k) { return String(v === undefined || v === null ? '' : v).slice(0, k); };
   const row = [r.rater_id, firstSeen, clip(r.source, 20), r.consent ? 1 : 0,
     r.headphone_check_passed ? 1 : 0, clip(r.native_english, 10), clip(r.device, 20),

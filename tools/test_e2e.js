@@ -15,6 +15,8 @@ const BASE = `http://localhost:${PORT}`;
 const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 const sheet = () => fetch(`${BASE}/__sheet`).then((r) => r.json());
 const fail = (on) => fetch(`${BASE}/__fail?on=${on ? 1 : 0}`);
+const TESTS = ['emos', 'nmos', 'nmosg'];
+const RATINGS = {emos: 23, nmos: 24, nmosg: 31};   // trials + 2 checks + 1 repeat per block
 const readJson = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
 
 const STUB = () => {
@@ -100,12 +102,14 @@ async function runBlock(page, label, onTrial) {
 async function decodeAll(browser) {
   const page = await browser.newPage();
   await page.goto(`${BASE}/`);
-  const emos = readJson('data/emos_trials.json');
-  const nmos = readJson('data/nmos_trials.json');
   const checks = readJson('data/checks.json');
   const urls = new Set();
-  for (const t of [...emos.trials, ...nmos.trials]) { urls.add(t.stimulus); if (t.reference) urls.add(t.reference); }
-  for (const k of ['emos', 'nmos']) {
+  for (const k of TESTS) {
+    for (const t of readJson(`data/${k}_trials.json`).trials) {
+      urls.add(t.stimulus); if (t.reference) urls.add(t.reference);
+    }
+  }
+  for (const k of TESTS) {
     for (const c of [...checks[k].checks, ...checks[k].practice]) {
       urls.add(c.stimulus); if (c.reference) urls.add(c.reference);
     }
@@ -141,8 +145,7 @@ async function main() {
     console.log(`decoded ${dec.n} audio files in Chromium, durations ${dec.min.toFixed(2)}-${dec.max.toFixed(2)} s`);
 
     const checks = readJson('data/checks.json');
-    const emos = readJson('data/emos_trials.json');
-    const nmos = readJson('data/nmos_trials.json');
+    const TD = Object.fromEntries(TESTS.map((t) => [t, readJson(`data/${t}_trials.json`)]));
     const ctx = await browser.newContext({viewport: {width: 1100, height: 900}});
     await ctx.addInitScript(STUB);
     let page = await ctx.newPage();
@@ -169,6 +172,10 @@ async function main() {
         await fail(false);
       }
     });
+    // Block 3 (NMOS-GLOBE, accented speech): no reference clip.
+    const n3 = await runBlock(page, 'nmosg', async () => {
+      assert.ok(!(await page.$('#pref')), 'NMOS-GLOBE trial has a reference clip');
+    });
     await page.waitForFunction(() => /All your answers have been saved/.test(document.body.textContent),
       null, {timeout: 120000});
     await shot(page, '06_done');
@@ -179,12 +186,12 @@ async function main() {
     const C = Object.fromEntries(sh.responses[0].map((c, i) => [c, i]));
     const keys = rows.map((r) => r[C.submission_id] + '|' + r[C.trial_id]);
     assert.strictEqual(new Set(keys).size, keys.length, 'duplicate rows');
-    assert.strictEqual(rows.length, n1 + n2);
-    assert.strictEqual(n1, 23); assert.strictEqual(n2, 24);
+    assert.strictEqual(rows.length, n1 + n2 + n3);
+    assert.deepStrictEqual([n1, n2, n3], TESTS.map((t) => RATINGS[t]));
     // Each E-MOS block: every target once among non-check, non-repeat trials; groups differ.
     const groups = {};
-    for (const test of ['emos', 'nmos']) {
-      const T = test === 'emos' ? emos : nmos;
+    for (const test of TESTS) {
+      const T = TD[test];
       const byGroup = {};
       rows.filter((r) => r[C.test] === test).forEach((r) => {
         (byGroup[r[C.group]] = byGroup[r[C.group]] || []).push(r);
@@ -201,17 +208,17 @@ async function main() {
         assert.strictEqual(rs.filter((r) => String(r[C.trial_id]).endsWith('#r')).length, 1);
       }
     }
-    assert.strictEqual(groups.emos.length, 1);
-    assert.strictEqual(groups.nmos.length, 1);
+    for (const t of TESTS) assert.strictEqual(groups[t].length, 1);
     const rater = sh.raters.find((r) => r[0] === 'e2e_alice');
     assert.strictEqual(rater[7], 1);
     assert.strictEqual(rater[8], code);
     assert.strictEqual(rater[4], 1);
-    assert.strictEqual(rater[12].split(';').length, 2);
+    assert.strictEqual(rater[12].split(';').length, 3);
+    assert.ok(/(^|;)nmosg:\d$/.test(rater[12]), 'nmosg block not recorded: ' + rater[12]);
     assert.ok(rows.every((r) => r[C.listen_ms] > 0 && r[C.plays_stim] >= 1));
     assert.ok(rows.filter((r) => r[C.test] === 'emos').every((r) => r[C.plays_ref] >= 1));
     assert.deepStrictEqual(errors, [], 'page errors');
-    console.log(`listener 1: ${rows.length} rows, groups emos ${groups.emos} nmos ${groups.nmos}, ` +
+    console.log(`listener 1: ${rows.length} rows, groups emos ${groups.emos} nmos ${groups.nmos} nmosg ${groups.nmosg}, ` +
       'no duplicates after reload and outage');
 
     // A second listener gets different groups.
@@ -242,6 +249,44 @@ async function main() {
     await page.waitForSelector('text=sound check did not succeed');
     await shot(page, '08_excluded');
     console.log('second listener assignment, mobile layout and sound-check exclusion OK');
+
+    // Placeholder backend URL: the page must work offline (local groups, JSON download).
+    if (/REPLACE_WITH/.test(fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8'))) {
+      const port2 = PORT + 1000;
+      const srv2 = spawn('node', [path.join(__dirname, 'dev_server.js'), String(port2)],
+        {stdio: 'pipe', env: Object.assign({}, process.env, {DEV_KEEP_URL: '1'})});
+      await new Promise((res) => srv2.stdout.on('data', res));
+      try {
+        const ctx4 = await browser.newContext();
+        await ctx4.addInitScript(STUB);
+        page = await ctx4.newPage();
+        const posts = [];
+        page.on('request', (rq) => { if (rq.method() === 'POST') posts.push(rq.url()); });
+        const errs = [];
+        page.on('pageerror', (e) => errs.push(String(e)));
+        await page.goto(`http://localhost:${port2}/?rater=e2e_offline`);
+        await page.check('#agree'); await page.click('#go');
+        await page.check('input[name=device][value=headphones]');
+        await page.check('input[name=helped_build][value=no]');
+        await page.click('#go');
+        await page.click('#tone'); await page.click('#digits');
+        await page.fill('#answer', checks.headphone.digits[0].answer);
+        await page.click('#go');
+        const m = [];
+        for (const t of TESTS) m.push(await runBlock(page, 'off_' + t, null));
+        assert.deepStrictEqual(m, TESTS.map((t) => RATINGS[t]));
+        await page.waitForSelector('text=not connected to the results server');
+        const st = await page.evaluate(() => JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEY)));
+        assert.ok(st.blocks.every((b) => b.group_source === 'local'), 'groups should be local');
+        assert.strictEqual(st.queue.length, 78);
+        const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#dl')]);
+        const body = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+        assert.strictEqual(body.rows.length, 78);
+        assert.deepStrictEqual(posts, [], 'no network posts while the URL is a placeholder');
+        assert.deepStrictEqual(errs, []);
+        console.log('placeholder URL: offline fallback (local groups, 78 rows, JSON download, no posts) OK');
+      } finally { srv2.kill(); }
+    }
     console.log('e2e tests passed');
   } finally {
     await browser.close();

@@ -73,6 +73,40 @@
    }
   ]
  },
+ "nmosg": {
+  "checks": [
+   {
+    "trial_id": "cg1",
+    "stimulus": "audio/checks/cg1.wav",
+    "expected": "4-5"
+   },
+   {
+    "trial_id": "cg2",
+    "stimulus": "audio/checks/cg2.wav",
+    "expected": "1-2"
+   },
+   {
+    "trial_id": "cg3",
+    "stimulus": "audio/checks/cg3.wav",
+    "expected": "4-5"
+   },
+   {
+    "trial_id": "cg4",
+    "stimulus": "audio/checks/cg4.wav",
+    "expected": "1-2"
+   }
+  ],
+  "practice": [
+   {
+    "stimulus": "audio/checks/pg1.wav",
+    "note": "This is a recording of a real person. Most listeners would rate it 4 or 5."
+   },
+   {
+    "stimulus": "audio/checks/pg2.wav",
+    "note": "This clip is heavily degraded (noise and low bandwidth). Most listeners would rate it 1 or 2."
+   }
+  ]
+ },
  "headphone": {
   "tone": "audio/checks/tone.wav",
   "digits": [

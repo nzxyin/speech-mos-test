@@ -2,7 +2,8 @@
 //   node tools/dev_server.js [port]          then open http://localhost:PORT/
 // Endpoints: /exec (doGet/doPost, CORS like Apps Script), /__sheet (JSON dump of all tabs),
 // /__fail?on=1 (make /exec fail with HTTP 500 until /__fail?on=0), /__reset (fresh Sheet),
-// /__selftest (runs selfTest() from Code.gs).
+// /__selftest (runs selfTest() from Code.gs). DEV_KEEP_URL=1 serves config.js unchanged (used to
+// test the offline fallback while APPS_SCRIPT_URL is the REPLACE_WITH_V4_EXEC_URL placeholder).
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -109,7 +110,7 @@ http.createServer((req, res) => {
   fs.readFile(file, (err, data) => {
     if (err) return send(404, 'not found', 'text/plain');
     let body = data;
-    if (url.pathname.endsWith('/config.js')) {
+    if (url.pathname.endsWith('/config.js') && !process.env.DEV_KEEP_URL) {
       // Point the page at this server; keep everything else from the real config.
       body = data.toString().replace(/APPS_SCRIPT_URL: '[^']*'/, "APPS_SCRIPT_URL: '/exec'")
         .replace(/TOKEN: '[^']*'/, `TOKEN: '${TOKEN}'`);
